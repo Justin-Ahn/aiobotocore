@@ -5,6 +5,7 @@ import anyio
 import pytest
 from botocore.exceptions import ParamValidationError, ReadTimeoutError
 
+from aiobotocore.askssession import AsksSession
 from aiobotocore.config import AioConfig
 from aiobotocore.httpsession import AIOHTTPSession
 from aiobotocore.httpxsession import HttpxSession
@@ -60,26 +61,39 @@ async def test_connector_args(current_http_backend: str):
 
     with pytest.raises(
         ParamValidationError,
-        match='Httpx does not support dns caching. https://github.com/encode/httpx/discussions/2211',
+        match='HttpxSession does not support dns caching.',
     ):
         AioConfig({'use_dns_cache': True}, http_session_cls=HttpxSession)
 
     with pytest.raises(
         ParamValidationError,
-        match='Httpx backend does not currently support force_close.',
+        match='HttpxSession does not currently support force_close.',
     ):
         AioConfig({'force_close': True}, http_session_cls=HttpxSession)
 
     with pytest.raises(
-        ParamValidationError, match='Httpx backend does not support resolver.'
+        ParamValidationError, match='HttpxSession does not support resolver.'
     ):
         AioConfig({'resolver': True}, http_session_cls=HttpxSession)
 
     with pytest.raises(
         ParamValidationError,
-        match='Httpx backend does not support socket_factory.',
+        match='HttpxSession does not support socket_factory.',
     ):
         AioConfig({'socket_factory': True}, http_session_cls=HttpxSession)
+
+    # AsksSession shares the "limited backends" branch with httpx.
+    with pytest.raises(
+        ParamValidationError,
+        match='AsksSession does not support dns caching.',
+    ):
+        AioConfig({'use_dns_cache': True}, http_session_cls=AsksSession)
+
+    with pytest.raises(
+        ParamValidationError,
+        match='AsksSession does not support socket_factory.',
+    ):
+        AioConfig({'socket_factory': True}, http_session_cls=AsksSession)
 
     # Test valid configs:
     AioConfig({"ttl_dns_cache": None})

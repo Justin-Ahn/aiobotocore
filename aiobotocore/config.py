@@ -10,6 +10,7 @@ from aiohttp.abc import AbstractResolver
 from botocore.exceptions import ParamValidationError
 
 from ._constants import DEFAULT_KEEPALIVE_TIMEOUT
+from .askssession import AsksSession
 from .endpoint import DEFAULT_HTTP_SESSION_CLS
 from .httpsession import AIOHTTPSession
 from .httpxsession import HttpxSession
@@ -36,7 +37,7 @@ class _ConnectorArgs(TypedDict):
     socket_factory: NotRequired[SocketFactoryType | None]
 
 
-_HttpSessionType = AIOHTTPSession | HttpxSession
+_HttpSessionType = AIOHTTPSession | HttpxSession | AsksSession
 
 
 class AioConfig(botocore.client.Config):
@@ -74,12 +75,13 @@ class AioConfig(botocore.client.Config):
         connector_args: _ConnectorArgs,
         http_session_cls: type[_HttpSessionType],
     ) -> None:
+        limited = (HttpxSession, AsksSession)
         for k, v in connector_args.items():
             # verify_ssl is handled by verify parameter to create_client
             if k == 'use_dns_cache':
-                if http_session_cls is HttpxSession:
+                if http_session_cls in limited:
                     raise ParamValidationError(
-                        report='Httpx does not support dns caching. https://github.com/encode/httpx/discussions/2211'
+                        report=f'{http_session_cls.__name__} does not support dns caching.'
                     )
                 if not isinstance(v, bool):
                     raise ParamValidationError(
@@ -96,9 +98,9 @@ class AioConfig(botocore.client.Config):
                         report=f'{k} value must be a float/int or None'
                     )
             elif k == 'force_close':
-                if http_session_cls is HttpxSession:
+                if http_session_cls in limited:
                     raise ParamValidationError(
-                        report=f'Httpx backend does not currently support {k}.'
+                        report=f'{http_session_cls.__name__} does not currently support {k}.'
                     )
                 if not isinstance(v, bool):
                     raise ParamValidationError(
@@ -111,18 +113,18 @@ class AioConfig(botocore.client.Config):
                         report=f'{k} must be an SSLContext instance'
                     )
             elif k == "resolver":
-                if http_session_cls is HttpxSession:
+                if http_session_cls in limited:
                     raise ParamValidationError(
-                        report=f'Httpx backend does not support {k}.'
+                        report=f'{http_session_cls.__name__} does not support {k}.'
                     )
                 if not isinstance(v, AbstractResolver):
                     raise ParamValidationError(
                         report=f'{k} must be an instance of a AbstractResolver'
                     )
             elif k == "socket_factory":
-                if http_session_cls is HttpxSession:
+                if http_session_cls in limited:
                     raise ParamValidationError(
-                        report=f'Httpx backend does not support {k}.'
+                        report=f'{http_session_cls.__name__} does not support {k}.'
                     )
                 if v is not None and not isinstance(
                     v, collections.abc.Callable
