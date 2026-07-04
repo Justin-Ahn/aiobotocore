@@ -68,7 +68,6 @@ class HttpxSession:
         else:
             self._connector_args = connector_args
 
-        # TODO: neither this nor AIOHTTPSession handles socket_options
         self._session: httpx.AsyncClient | None = None
         conn_timeout: float | None
         read_timeout: float | None
@@ -150,9 +149,20 @@ class HttpxSession:
         else:
             cert = None
 
-        self._session = httpx.AsyncClient(
-            timeout=self._timeout, limits=limits, cert=cert
-        )
+        if self._socket_options:
+            transport = httpx.AsyncHTTPTransport(
+                socket_options=list(self._socket_options),
+                limits=limits,
+                verify=self._verify,
+                cert=cert,
+            )
+            self._session = httpx.AsyncClient(
+                timeout=self._timeout, transport=transport
+            )
+        else:
+            self._session = httpx.AsyncClient(
+                timeout=self._timeout, limits=limits, cert=cert
+            )
         return self
 
     async def __aexit__(self, exc_type, exc_val, exc_tb):

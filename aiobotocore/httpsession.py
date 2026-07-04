@@ -45,6 +45,31 @@ from ._constants import DEFAULT_KEEPALIVE_TIMEOUT
 from ._endpoint_helpers import _IOBaseWrapper, _text
 
 
+def _make_socket_options_factory(base_factory, socket_options):
+    """Return an aiohttp socket_factory that applies socket_options.
+
+    If a user-supplied ``base_factory`` is present, it produces the socket
+    and this wrapper applies the options on top. Otherwise a plain socket
+    is created from the resolved address info.
+    """
+
+    def factory(addr_info):
+        if base_factory is not None:
+            sock = base_factory(addr_info)
+        else:
+            family, socktype, proto, _canonname, _sockaddr = addr_info
+            sock = socket.socket(family, socktype, proto)
+        try:
+            for opt in socket_options:
+                sock.setsockopt(*opt)
+        except OSError:
+            sock.close()
+            raise
+        return sock
+
+    return factory
+
+
 class AIOHTTPSession:
     def __init__(
         self,
@@ -59,7 +84,6 @@ class AIOHTTPSession:
     ):
         self._exit_stack = contextlib.AsyncExitStack()
 
-        # TODO: handle socket_options
         # keep track of sessions by proxy url (if any)
         self._sessions: dict[str | None, aiohttp.ClientSession] | None = None
         self._verify = verify
@@ -178,10 +202,15 @@ class AIOHTTPSession:
             if bool(self._verify)
             else None
         )
+        connector_args = dict(self._connector_args)
+        if self._socket_options:
+            connector_args['socket_factory'] = _make_socket_options_factory(
+                connector_args.get('socket_factory'), self._socket_options
+            )
         return aiohttp.TCPConnector(
             limit=self._max_pool_connections,
             ssl=ssl_context or False,
-            **self._connector_args,
+            **connector_args,
         )
 
     async def _get_session(self, proxy_url):
